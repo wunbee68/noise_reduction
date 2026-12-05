@@ -10,7 +10,19 @@ ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_CONFIG = ROOT / "submission.json"
 
 
-def load_enhancer(config_path, threads=2):
+def inference_device(requested):
+    import torch
+
+    if requested != "auto":
+        return requested
+    if torch.cuda.is_available():
+        return "cuda"
+    if torch.backends.mps.is_available():
+        return "mps"
+    return "cpu"
+
+
+def load_enhancer(config_path, threads=2, device="cpu"):
     config_path = config_path.resolve()
     config = json.loads(config_path.read_text(encoding="utf-8"))
 
@@ -20,22 +32,33 @@ def load_enhancer(config_path, threads=2):
             raise FileNotFoundError(f"Missing local model: {path}")
         return path
 
+    primary = None
     if "mpsenet" in config:
         from .mpsenet.enhance import MPSENet
 
-        primary = MPSENet(locate("mpsenet"), locate("mpsenet_settings"), threads)
-        if "fastenhancer" not in config:
-            return primary
+        device = inference_device(device)
+        primary = MPSENet(locate("mpsenet"), locate("mpsenet_settings"), threads, device)
+    if "zipenhancer" in config:
+        from .zipenhancer.enhance import ZipEnhancer16k
 
-    secondary = FastEnhancer(locate("fastenhancer"), threads)
-    if "refiner" in config:
-        secondary = refine(secondary, locate("refiner"), config["refinement_strength"], threads)
-    if "mpsenet" not in config:
+        device = inference_device(device)
+        secondary = ZipEnhancer16k(locate("zipenhancer"), locate("zipenhancer_settings"), device)
+        mix_key = "zipenhancer_mix"
+    elif "fastenhancer" in config:
+        secondary = FastEnhancer(locate("fastenhancer"), threads)
+        if "refiner" in config:
+            secondary = refine(secondary, locate("refiner"), config["refinement_strength"], threads)
+        mix_key = "fastenhancer_mix"
+    elif primary is not None:
+        return primary
+    else:
+        raise ValueError("Configure at least one local enhancement model")
+
+    if primary is None:
         return secondary
-
-    mix = float(config["fastenhancer_mix"])
+    mix = float(config[mix_key])
     if not 0 <= mix <= 1:
-        raise ValueError("fastenhancer_mix must be between zero and one.")
+        raise ValueError(f"{mix_key} must be between zero and one")
 
     def enhance(waveform):
         main = primary(waveform)

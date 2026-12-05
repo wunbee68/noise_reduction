@@ -236,3 +236,7 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Local evaluation output and Finder metadata
+/outputs/submission_validation/
+.DS_Store

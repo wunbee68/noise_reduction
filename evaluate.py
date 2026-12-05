@@ -63,7 +63,7 @@ def evaluate(args):
         if len(expected) != len(data_rows) or set(wav_files(directory)) != expected:
             raise ValueError("Output WAV names must match the entire Validation manifest.")
     else:
-        enhance = load_enhancer(args.config, args.threads)
+        enhance = load_enhancer(args.config, args.threads, getattr(args, "device", "cpu"))
 
     results, waves = [], []
     for index, row in enumerate(data_rows, 1):
@@ -124,4 +124,5 @@ if __name__ == "__main__":
     parser.add_argument("--results-dir", type=Path, default=Path("outputs/submission_validation"))
     parser.add_argument("--examples-dir", type=Path)
     parser.add_argument("--threads", type=int, default=2)
+    parser.add_argument("--device", choices=("auto", "cpu", "cuda", "mps"), default="auto")
     evaluate(parser.parse_args())

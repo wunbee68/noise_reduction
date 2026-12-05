@@ -6,7 +6,7 @@ from denoise.audio import enhance_audio, read_wav, wav_files, write_wav
 from denoise.models import DEFAULT_CONFIG, load_enhancer
 
 
-def run(input_dir, output_dir, config, threads):
+def run(input_dir, output_dir, config, threads, device="cpu"):
     input_dir, output_dir = input_dir.resolve(), output_dir.resolve()
     if input_dir == output_dir or input_dir.is_relative_to(output_dir) or output_dir.is_relative_to(input_dir):
         raise ValueError("Input and output directories must be separate.")
@@ -22,7 +22,7 @@ def run(input_dir, output_dir, config, threads):
     if any(path.is_symlink() or path.is_dir() for path in expected):
         raise ValueError("An expected output path points to a directory or symlink.")
 
-    enhance = load_enhancer(config, threads)
+    enhance = load_enhancer(config, threads, device)
     output_dir.mkdir(parents=True, exist_ok=True)
     # A failed inference leaves the existing output set untouched.
     with TemporaryDirectory(dir=output_dir) as temp:
@@ -48,7 +48,8 @@ if __name__ == "__main__":
     parser.add_argument("--output-dir", type=Path, default=Path("output"))
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
     parser.add_argument("--threads", type=int, default=2)
+    parser.add_argument("--device", choices=("auto", "cpu", "cuda", "mps"), default="auto")
     args = parser.parse_args()
     if args.threads < 1:
         parser.error("--threads must be positive")
-    run(args.input_dir, args.output_dir, args.config, args.threads)
+    run(args.input_dir, args.output_dir, args.config, args.threads, args.device)
